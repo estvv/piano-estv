@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { pieceDifficulties, pieceDuration, pieceEditsSchema, pieceLevels, pieceLyricsSchema, pieceNumberings, pieceNoteSchema, pieceNumbersSchema, pieceSchema, pieceSectionsSchema, renderScore, scoreSchema, trimSilence, type Score } from '@piano/shared';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { requireUser } from '../auth/session.js';
 import { coverFromLink, coverPath, coverPathId, isCatalogImage, isUploadedCover, MAX_UPLOADED_COVER, type CoverFinder } from '../covers.js';
@@ -98,6 +99,45 @@ export function pieceRoutes(db: DB, findCover: CoverFinder, findLyrics: LyricsFi
     return row?.cover || null;
   };
 
+  // Guests share the searches open to them: a few a minute per address.
+  const guestLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    skip: (req) => !!req.user,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { success: false, error: 'Trop de recherches, réessaie dans une minute' },
+  });
+  // Open to guests too (their pieces stay in their browser), rate limited:
+  // nothing is saved, but each search asks Deezer or LRCLIB.
+  router.use(['/cover', '/lyrics'], guestLimiter);
+
+  // Cover preview while editing, nothing saved: searched from a title and
+  // artist, or read from a Deezer / Apple Music link.
+  router.get('/cover', async (req, res) => {
+    const parsed = z.union([
+      z.object({ link: z.string().trim().min(1).max(500) }),
+      z.object({ title: z.string().trim().min(1).max(120), artist: z.string().trim().max(120).optional() }),
+    ]).safeParse(req.query);
+    if (!parsed.success) return void res.status(400).json({ success: false, error: 'Titre ou lien invalide' });
+    const q = parsed.data;
+    const url = 'link' in q ? await coverFromLink(q.link) : await findCover(q.title, artistOrNull(q.artist));
+    res.json({ success: true, data: { cover: url } });
+  });
+
+  // Lyrics of a song, from a public catalogue; nothing saved.
+  router.get('/lyrics', async (req, res) => {
+    const parsed = z.object({ title: z.string().trim().min(1).max(120), artist: z.string().trim().max(120).optional() }).safeParse(req.query);
+    if (!parsed.success) return void res.status(400).json({ success: false, error: 'Titre invalide' });
+    try {
+      res.json({ success: true, data: await findLyrics(parsed.data.title, artistOrNull(parsed.data.artist)) });
+    } catch (e) {
+      if (e instanceof LyricsError) return void res.status(502).json({ success: false, error: e.message });
+      throw e;
+    }
+  });
+
+  // Everything below is the account's own.
   router.use(requireUser);
 
   const searching = new Set<number>();
@@ -190,31 +230,6 @@ export function pieceRoutes(db: DB, findCover: CoverFinder, findLyrics: LyricsFi
   });
 
   // --- Pieces ------------------------------------------------------------------
-
-  // Cover preview while editing, nothing saved: searched from a title and
-  // artist, or read from a Deezer / Apple Music link.
-  router.get('/cover', async (req, res) => {
-    const parsed = z.union([
-      z.object({ link: z.string().trim().min(1).max(500) }),
-      z.object({ title: z.string().trim().min(1).max(120), artist: z.string().trim().max(120).optional() }),
-    ]).safeParse(req.query);
-    if (!parsed.success) return void res.status(400).json({ success: false, error: 'Titre ou lien invalide' });
-    const q = parsed.data;
-    const url = 'link' in q ? await coverFromLink(q.link) : await findCover(q.title, artistOrNull(q.artist));
-    res.json({ success: true, data: { cover: url } });
-  });
-
-  // Lyrics of a song, from a public catalogue; nothing saved.
-  router.get('/lyrics', async (req, res) => {
-    const parsed = z.object({ title: z.string().trim().min(1).max(120), artist: z.string().trim().max(120).optional() }).safeParse(req.query);
-    if (!parsed.success) return void res.status(400).json({ success: false, error: 'Titre invalide' });
-    try {
-      res.json({ success: true, data: await findLyrics(parsed.data.title, artistOrNull(parsed.data.artist)) });
-    } catch (e) {
-      if (e instanceof LyricsError) return void res.status(502).json({ success: false, error: e.message });
-      throw e;
-    }
-  });
 
   // Time spent playing, and days in a row.
   router.get('/practice', (req, res) => {

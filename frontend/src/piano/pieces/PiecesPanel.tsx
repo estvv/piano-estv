@@ -90,11 +90,11 @@ export function PiecesPanel({ current, listening, onCreate, onPick, onShuffle, o
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData('text') ?? '';
-      if (!dialog && user && looksLikePieces(text)) setPasting(text);
+      if (!dialog && looksLikePieces(text)) setPasting(text);
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [dialog, user]);
+  }, [dialog]);
   const [menu, setMenu] = useState<{ title: string; actions: Action[] } | null>(null);
 
   // Read at the first load only: later reloads (after an edit) keep what the
@@ -102,8 +102,8 @@ export function PiecesPanel({ current, listening, onCreate, onPick, onShuffle, o
   const currentRef = useRef(current);
   const revealed = useRef(false);
 
+  // Read again when someone logs in or out: the account's pieces, or this browser's.
   const load = useCallback(() => {
-    if (!user) return;
     Promise.all([piecesApi.list(), foldersApi.list()]).then(([p, f]) => {
       setPieces(p);
       setFolders(f);
@@ -217,104 +217,101 @@ export function PiecesPanel({ current, listening, onCreate, onPick, onShuffle, o
           </button>
         </div>
 
-        {!user ? (
-          <div className="p-5 text-sm text-neutral-600">
-            Les morceaux importés sont privés et liés à ton compte. <Link to="/connexion" className="underline">Connecte-toi</Link> pour importer des fichiers MIDI, des partitions ou des enregistrements.
-          </div>
-        ) : (
-          <>
-            <div className="flex gap-2 p-4 pb-2">
-              <button type="button" onClick={() => setImporting(true)} className={`${primaryButton} min-w-0 flex-1`} title="Image (IA), partition PDF, vidéo, son, MIDI">
-                <PlusIcon className="h-4 w-4" />Importer
-              </button>
-              <button type="button" onClick={() => onCreate()} className={`${secondaryButton} min-w-0 flex-1`} title="Écrire un morceau à la main, en chiffres">
-                <PencilIcon className="h-4 w-4" />Créer
-              </button>
-              <button
-                type="button"
-                onClick={() => void openPaste()}
-                title="Coller un morceau copié (Ctrl+V)"
-                aria-label="Coller un morceau copié"
-                className="inline-flex shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white px-3 text-neutral-700 transition-colors hover:bg-neutral-50"
-              >
-                <PasteIcon />
-              </button>
-              {pieces && (
-                <button
-                  type="button"
-                  onClick={() => setNaming({ folder: null, parent: null })}
-                  title="Nouveau dossier"
-                  aria-label="Nouveau dossier"
-                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white px-3 text-neutral-700 transition-colors hover:bg-neutral-50"
-                >
-                  <FolderPlusIcon />
-                </button>
-              )}
-            </div>
-
-            <PracticeStrip onPick={onPick} />
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-              <button
-                type="button"
-                onClick={() => onPick(null)}
-                className={`flex w-full items-center gap-3 rounded-xl p-2 text-left ${current === null ? 'bg-neutral-100' : 'hover:bg-neutral-50'}`}
-              >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" className="h-5 w-5" aria-hidden>
-                    <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M8 5v8M12 5v8M16 5v8" />
-                  </svg>
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-neutral-900">Jeu libre</span>
-                  <span className="block text-xs text-neutral-500">Joue sans partition</span>
-                </span>
-              </button>
-
-              {visible.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onShuffle(visible.map((p) => p.id))}
-                  className={`mt-0.5 flex w-full items-center gap-3 rounded-xl p-2 text-left ${listening ? 'bg-sky-50' : 'hover:bg-neutral-50'}`}
-                >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-                    <ShuffleIcon />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-neutral-900">Lecture aléatoire</span>
-                    <span className="block text-xs text-neutral-500">{listening ? `En cours · ${touch ? 'touche' : 'clique'} pour remélanger tout` : `${visible.length} morceau${visible.length > 1 ? 'x' : ''} au hasard, en boucle`}</span>
-                  </span>
-                </button>
-              )}
-
-              {pieces?.length === 0 && !hasFolders && <p className="px-3 py-4 text-sm text-neutral-400">Aucun morceau pour l’instant.</p>}
-
-              {pieces && (
-                <div className="mt-2">
-                  {childrenOf(null).map((f, i, siblings) => folderNode(f, 0, i, siblings.length))}
-
-                  {/* Without folders, a plain list; with folders, a closed group like the others. */}
-                  {!hasFolders ? (
-                    <div className="space-y-0.5">{rootPieces.map((p) => row(p, 0))}</div>
-                  ) : (rootPieces.length > 0 || dragged !== null) && (
-                    <section {...dropProps('none')} className={`mt-1 rounded-xl transition-colors ${dropTarget === 'none' ? 'bg-sky-50 ring-2 ring-inset ring-sky-300' : ''}`}>
-                      <button type="button" onClick={() => toggle('none')} className="flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-50">
-                        <ChevronDownIcon className={`h-4 w-4 shrink-0 text-neutral-400 transition-transform ${open.includes('none') ? '' : '-rotate-90'}`} />
-                        <span className="truncate text-sm font-semibold text-neutral-500">{dragged?.kind === 'folder' ? 'Hors des dossiers' : 'Sans dossier'}</span>
-                        <span className="shrink-0 text-xs text-neutral-400">{rootPieces.length}</span>
-                      </button>
-                      {open.includes('none') && <div className="space-y-0.5 pb-1">{rootPieces.map((p) => row(p, 1))}</div>}
-                    </section>
-                  )}
-                </div>
-              )}
-
-              <div className="px-3"><ErrorText>{error}</ErrorText></div>
-            </div>
-            <div aria-live="polite">
-              {said && <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-700">{said} <span className="text-neutral-400">Colle-le dans Morceaux, ici ou sur l’autre site.</span></p>}
-            </div>
-          </>
+        {!user && (
+          <p className="border-b border-neutral-100 bg-neutral-50 px-5 py-2.5 text-xs text-neutral-600">
+            Sans compte, tes morceaux restent dans ce navigateur (effacés avec ses données). <Link to="/connexion" className="font-medium text-neutral-900 underline">Se connecter</Link>
+          </p>
         )}
+        <div className="flex gap-2 p-4 pb-2">
+          <button type="button" onClick={() => setImporting(true)} className={`${primaryButton} min-w-0 flex-1`} title="Image (IA), partition PDF, vidéo, son, MIDI">
+            <PlusIcon className="h-4 w-4" />Importer
+          </button>
+          <button type="button" onClick={() => onCreate()} className={`${secondaryButton} min-w-0 flex-1`} title="Écrire un morceau à la main, en chiffres">
+            <PencilIcon className="h-4 w-4" />Créer
+          </button>
+          <button
+            type="button"
+            onClick={() => void openPaste()}
+            title="Coller un morceau copié (Ctrl+V)"
+            aria-label="Coller un morceau copié"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white px-3 text-neutral-700 transition-colors hover:bg-neutral-50"
+          >
+            <PasteIcon />
+          </button>
+          {pieces && (
+            <button
+              type="button"
+              onClick={() => setNaming({ folder: null, parent: null })}
+              title="Nouveau dossier"
+              aria-label="Nouveau dossier"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white px-3 text-neutral-700 transition-colors hover:bg-neutral-50"
+            >
+              <FolderPlusIcon />
+            </button>
+          )}
+        </div>
+
+        <PracticeStrip onPick={onPick} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
+          <button
+            type="button"
+            onClick={() => onPick(null)}
+            className={`flex w-full items-center gap-3 rounded-xl p-2 text-left ${current === null ? 'bg-neutral-100' : 'hover:bg-neutral-50'}`}
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+                <rect x="3" y="5" width="18" height="14" rx="2" /><path d="M8 5v8M12 5v8M16 5v8" />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-neutral-900">Jeu libre</span>
+              <span className="block text-xs text-neutral-500">Joue sans partition</span>
+            </span>
+          </button>
+
+          {visible.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onShuffle(visible.map((p) => p.id))}
+              className={`mt-0.5 flex w-full items-center gap-3 rounded-xl p-2 text-left ${listening ? 'bg-sky-50' : 'hover:bg-neutral-50'}`}
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+                <ShuffleIcon />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-neutral-900">Lecture aléatoire</span>
+                <span className="block text-xs text-neutral-500">{listening ? `En cours · ${touch ? 'touche' : 'clique'} pour remélanger tout` : `${visible.length} morceau${visible.length > 1 ? 'x' : ''} au hasard, en boucle`}</span>
+              </span>
+            </button>
+          )}
+
+          {pieces?.length === 0 && !hasFolders && <p className="px-3 py-4 text-sm text-neutral-400">Aucun morceau pour l’instant.</p>}
+
+          {pieces && (
+            <div className="mt-2">
+              {childrenOf(null).map((f, i, siblings) => folderNode(f, 0, i, siblings.length))}
+
+              {/* Without folders, a plain list; with folders, a closed group like the others. */}
+              {!hasFolders ? (
+                <div className="space-y-0.5">{rootPieces.map((p) => row(p, 0))}</div>
+              ) : (rootPieces.length > 0 || dragged !== null) && (
+                <section {...dropProps('none')} className={`mt-1 rounded-xl transition-colors ${dropTarget === 'none' ? 'bg-sky-50 ring-2 ring-inset ring-sky-300' : ''}`}>
+                  <button type="button" onClick={() => toggle('none')} className="flex w-full min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-50">
+                    <ChevronDownIcon className={`h-4 w-4 shrink-0 text-neutral-400 transition-transform ${open.includes('none') ? '' : '-rotate-90'}`} />
+                    <span className="truncate text-sm font-semibold text-neutral-500">{dragged?.kind === 'folder' ? 'Hors des dossiers' : 'Sans dossier'}</span>
+                    <span className="shrink-0 text-xs text-neutral-400">{rootPieces.length}</span>
+                  </button>
+                  {open.includes('none') && <div className="space-y-0.5 pb-1">{rootPieces.map((p) => row(p, 1))}</div>}
+                </section>
+              )}
+            </div>
+          )}
+
+          <div className="px-3"><ErrorText>{error}</ErrorText></div>
+        </div>
+        <div aria-live="polite">
+          {said && <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-700">{said} <span className="text-neutral-400">Colle-le dans Morceaux, ici ou sur l’autre site.</span></p>}
+        </div>
       </aside>
 
       {menu && <ActionSheet title={menu.title} actions={menu.actions} onClose={() => setMenu(null)} />}

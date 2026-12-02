@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../app/auth';
 import { inputClass } from '../components/Field';
 
@@ -34,7 +34,7 @@ export function LoginPage() {
       <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6 text-center sm:mb-8">
           <h1 className="mb-2 text-3xl font-bold text-neutral-900">Piano</h1>
-          <p className="text-sm text-neutral-500">Connecte-toi pour retrouver tes morceaux. Les comptes sont créés par l’admin.</p>
+          <p className="text-sm text-neutral-500">Connecte-toi pour retrouver tes morceaux sur tous tes appareils. Les comptes sont créés par l’admin.</p>
         </div>
         <form onSubmit={submit} className="space-y-3">
           <input
@@ -62,6 +62,9 @@ export function LoginPage() {
             {loading ? 'Connexion…' : 'Se connecter'}
           </button>
         </form>
+        <Link to="/" className="mt-4 block text-center text-sm text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline">
+          Continuer sans compte
+        </Link>
       </div>
     </div>
   );

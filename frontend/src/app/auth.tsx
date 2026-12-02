@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
+import { setGuest } from '../lib/guest';
 
 export interface User {
   id: number;
@@ -30,11 +31,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The server restarting, or no network, is no logging out: asked again, for a while.
     for (let attempt = 0; ; attempt++) {
       try {
-        setUser(await api<User | null>('/auth/me'));
+        const me = await api<User | null>('/auth/me');
+        setGuest(!me);
+        setUser(me);
         break;
       } catch (e) {
         const down = !(e instanceof ApiError) || e.status >= 500;
         if (!down || attempt >= RETRIES) {
+          setGuest(true);
           setUser(null);
           break;
         }
@@ -53,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' });
+    setGuest(true);
     setUser(null);
   }, []);
 

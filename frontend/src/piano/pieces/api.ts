@@ -1,11 +1,13 @@
 import { renderScore, type LyricLine, type Piece, type PieceNumbering, type PieceEdits, type PieceLevel, type PieceNote, type PieceNumber, type PieceSection, type Score } from '@piano/shared';
 import { api } from '../../lib/api';
+import { isGuest } from '../../lib/guest';
 import type { PieceChange } from './derive';
+import { localFolders, localPieces } from './local';
 import type { FoundLyrics } from './lyrics';
 import type { PieceCopy } from './pieceCopy';
 import type { PieceFolder, PieceMeta, PieceSequence, PieceSummary, StoredPiece } from './types';
 
-export const piecesApi = {
+const serverPieces = {
   list: () => api<PieceSummary[]>('/pieces'),
   get: (id: number) => api<StoredPiece>(`/pieces/${id}`),
   create: (piece: Piece, extra: Partial<Pick<PieceMeta, 'folder_id' | 'difficulty' | 'description'>> = {}) =>
@@ -46,7 +48,7 @@ export interface Practice {
   pieces: { id: number; title: string; artist: string | null; cover: string | null; seconds: number; last: string; best: number | null }[];
 }
 
-export const foldersApi = {
+const serverFolders = {
   list: () => api<PieceFolder[]>('/pieces/folders'),
   create: (name: string, parent_id: number | null = null) =>
     api<{ id: number }>('/pieces/folders', { method: 'POST', json: { name, parent_id } }),
@@ -55,6 +57,26 @@ export const foldersApi = {
   reorder: (ids: number[]) => api('/pieces/folders/order', { method: 'PUT', json: { ids } }),
   remove: (id: number) => api(`/pieces/folders/${id}`, { method: 'DELETE' }),
 };
+
+// A guest's pieces and folders are kept in this browser (local.ts): what the
+// local store does replaces the server's; searches still ask the server.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Methods = Record<string, (...args: any[]) => Promise<unknown>>;
+function orLocal<T extends Methods>(server: T, local: Partial<Methods>): T {
+  return Object.fromEntries(Object.entries(server).map(([name, call]) => [
+    name,
+    (...args: unknown[]) => (isGuest() && local[name] ? local[name] : call)(...args),
+  ])) as T;
+}
+
+export const piecesApi = orLocal(serverPieces, {
+  ...localPieces,
+  paste: (copy: PieceCopy, folder_id: number | null) => localPieces.create({ ...copy, folder_id }),
+  createScore: (piece: Pick<Piece, 'title' | 'artist'>, score: Score, extra: Partial<Pick<PieceMeta, 'folder_id' | 'difficulty'>>) =>
+    localPieces.create({ piece: { ...piece, source: 'manual', bpm: score.bpm, notes: renderScore(score).notes }, score, ...extra }),
+  create: (piece: Piece, extra: Partial<Pick<PieceMeta, 'folder_id' | 'difficulty' | 'description'>> = {}) => localPieces.create({ piece, ...extra }),
+});
+export const foldersApi = orLocal(serverFolders, localFolders);
 
 export type FileKind = 'midi' | 'musicxml' | 'pdf' | 'image' | 'video' | 'audio';
 

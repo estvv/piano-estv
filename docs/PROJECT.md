@@ -1,19 +1,20 @@
 # Cahier des charges — piano-estv
 
-Le piano, seul : on se connecte et on arrive sur le clavier. Jeu libre (clavier à l'écran, clavier d'ordinateur, MIDI, micro), et ses morceaux à jouer en notes qui tombent, en chiffres, en boucle, avec paroles.
+Le piano, seul : on arrive sur le clavier, avec ou sans compte. Jeu libre (clavier à l'écran, clavier d'ordinateur, MIDI, micro), et ses morceaux à jouer en notes qui tombent, en chiffres, en boucle, avec paroles.
 
 Né dans learn-estv (le sujet « Piano »), sorti dans sa propre app en novembre 2026 : learn-estv garde les autres sujets, et renvoie ses anciennes adresses de piano ici.
 
-Projet perso : un admin (moi), quelques comptes créés à la main. Pas d'invités, pas d'inscription publique. Quand une option est « propre mais lourde », on choisit la simple.
+Projet perso : un admin (moi), quelques comptes créés à la main, pas d'inscription publique. Les autres jouent en invité, sans rien écrire en base. Quand une option est « propre mais lourde », on choisit la simple.
 
 ## 1. Utilisateurs
 
 | Rôle | Peut faire |
 |---|---|
+| **Invité** (sans session) | Jouer, ses morceaux gardés dans ce navigateur (`pieces/local.ts`, IndexedDB `piano-guest`), sa pratique. Pochettes et paroles cherchées par le serveur (20 par minute et par adresse). Pas d'IA. |
 | **Compte** (créé par l'admin) | Jouer, ses morceaux (privés : personne d'autre ne les voit), sa pratique, l'IA. |
 | **Admin** | Idem + gestion des comptes (menu en haut à gauche › Comptes). |
 
-- Sans session : la page de connexion, et rien d'autre.
+- Sans session : le piano en invité ; `/compte` et `/admin` renvoient à la connexion. À la connexion, les morceaux de l'invité sur cet appareil sont proposés au compte (copiés avec leurs dossiers, sans les prises ni le temps joué ; `GuestImport.tsx`).
 - Auth : identifiant + mot de passe (scrypt), session en cookie httpOnly `piano_session`.
 
 ## 2. Pages

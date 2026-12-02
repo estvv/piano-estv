@@ -9,7 +9,7 @@ const item = 'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm fo
 // Top left of the piano: the account, and the pages around the piano.
 export function PianoMenu() {
   const { user, logout } = useAuth();
-  if (!user) return null;
+  if (!user) return <GuestMenu />;
   return (
     <div className="absolute left-4 top-4 z-10 phone:left-2.5 phone:top-2.5">
       <Popover
@@ -40,6 +40,31 @@ export function PianoMenu() {
                 </Link>
               )}
               <button type="button" onClick={() => void logout()} className={item}><LogoutIcon className="h-4 w-4 text-neutral-400" />Déconnexion</button>
+            </div>
+          </div>
+        )}
+      </Popover>
+    </div>
+  );
+}
+
+// Without an account: the settings, and a way to log in.
+function GuestMenu() {
+  return (
+    <div className="absolute left-4 top-4 z-10 phone:left-2.5 phone:top-2.5">
+      <Popover
+        title="Menu"
+        align="left"
+        width="w-64"
+        className="flex items-center rounded-lg border border-neutral-200 bg-white p-1.5 text-neutral-500 shadow-sm transition-colors hover:text-neutral-900"
+        label={<UserIcon className="h-4 w-4" />}
+      >
+        {(close) => (
+          <div className="-m-2">
+            <p className="px-2.5 pb-3 pt-1 text-xs text-neutral-500">Sans compte : tes morceaux restent dans ce navigateur, sur cet appareil.</p>
+            <div className="border-t border-neutral-100 pt-1.5">
+              <Link to="/connexion" onClick={close} className={item}><LogoutIcon className="h-4 w-4 rotate-180 text-neutral-400" />Se connecter</Link>
+              <Link to="/reglages" onClick={close} className={item}><GearIcon className="h-4 w-4 text-neutral-400" />Réglages</Link>
             </div>
           </div>
         )}

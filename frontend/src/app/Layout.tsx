@@ -24,7 +24,7 @@ export function Layout() {
           </Link>
           <nav className="flex min-w-0 items-center gap-1 overflow-x-auto">
             <NavLink to="/reglages" className={navClass}>Réglages</NavLink>
-            <NavLink to="/compte" className={navClass}>Mon compte</NavLink>
+            {user ? <NavLink to="/compte" className={navClass}>Mon compte</NavLink> : <NavLink to="/connexion" className={navClass}>Se connecter</NavLink>}
             {user?.is_admin && <NavLink to="/admin" className={navClass}>Comptes</NavLink>}
           </nav>
         </div>

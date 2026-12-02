@@ -72,7 +72,7 @@ export function PianoPage() {
   const { user } = useAuth();
   const [order, setOrder] = useState<number[]>([]);
   useEffect(() => {
-    if (!user || panel) return;
+    if (panel) return;
     let stale = false;
     Promise.all([piecesApi.list(), foldersApi.list()])
       .then(([p, f]) => !stale && setOrder(listOrder(p, f)), () => {});

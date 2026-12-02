@@ -5,7 +5,7 @@ const pct = (r: number) => `${Math.round(r * 100)} %`;
 import type { Done } from './useTakes';
 
 // The score of a take that just ended, over the notes.
-export function TakeCard({ done, onClose, onCoach }: { done: Done; onClose(): void; onCoach(): void }) {
+export function TakeCard({ done, onClose, onCoach }: { done: Done; onClose(): void; onCoach?: () => void }) {
   return (
     <div role="status" className="pointer-events-auto absolute left-1/2 top-4 z-30 w-72 -translate-x-1/2 animate-[pop-in_200ms_ease-out] rounded-2xl border border-neutral-200 bg-white px-5 py-4 text-center shadow-xl">
       <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-2 top-2 rounded-lg p-1 text-neutral-400 hover:text-neutral-900">✕</button>
@@ -23,7 +23,7 @@ export function TakeCard({ done, onClose, onCoach }: { done: Done; onClose(): vo
           {done.next > done.rate ? `Tempo ${pct(done.rate)} → ${pct(done.next)}` : done.score >= GOOD ? `Tempo ${pct(done.rate)} : objectif atteint` : `Tempo ${pct(done.rate)} : ${GOOD} pour accélérer`}
         </div>
       )}
-      {done.score < 100 && <button type="button" onClick={onCoach} className="mt-3 w-full rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800">Demander au coach</button>}
+      {onCoach && done.score < 100 && <button type="button" onClick={onCoach} className="mt-3 w-full rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800">Demander au coach</button>}
       {done.stars < 3 && <div className="mt-1 text-[11px] text-neutral-400">{STARS[done.stars]} pour {done.stars + 1} étoile{done.stars ? 's' : ''}</div>}
     </div>
   );

@@ -1,5 +1,7 @@
 import type { PieceDifficulty } from '@piano/shared';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { Link } from 'react-router';
+import { useAuth } from '../../app/auth';
 import { Field, inputClass } from '../../components/Field';
 import { Modal } from '../../components/Modal';
 import { Switch } from '../../components/Switch';
@@ -33,6 +35,7 @@ export function ImportModal({ folders, onClose, onSaved, onNumbers }: {
   // Numbers read on a picture: the rest happens in the editor.
   onNumbers(draft: ScoreDraft): void;
 }) {
+  const { user } = useAuth();
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -259,7 +262,10 @@ export function ImportModal({ folders, onClose, onSaved, onNumbers }: {
         )}
         {busy && <p className="text-sm text-neutral-500">{progress}</p>}
 
-        {!busy && kind === 'image' && !result && (
+        {!busy && kind === 'image' && !result && !user && (
+          <p className="text-sm text-neutral-600">Une image est lue par une IA, réservée aux comptes. <Link to="/connexion" className="font-medium text-neutral-900 underline">Se connecter</Link>, ou importer plutôt un MIDI, une partition PDF ou MusicXML.</p>
+        )}
+        {!busy && kind === 'image' && !result && user && (
           <div className="space-y-3">
             <p className="text-sm text-neutral-600">L’IA lit l’image : des numéros écrits, ou une partition. Elle est envoyée à Gemini (Google), ou à Mistral si Gemini ne répond pas.</p>
             <button type="button" onClick={() => void byAi(files)} className={primaryButton}>Lire l’image</button>
@@ -271,7 +277,7 @@ export function ImportModal({ folders, onClose, onSaved, onNumbers }: {
             <p className="text-sm text-neutral-700">{other.why}</p>
             {other.way === 'sound'
               ? <Sound sensitivity={sensitivity} again={false} onSensitivity={setSensitivity} onRun={() => file && void bySound(file)} />
-              : (
+              : user && (
                 <>
                   <p className="text-xs text-neutral-500">L’IA peut essayer sur ses pages, envoyées en images à Gemini ou Mistral (les {MAX_PICTURES} premières). À vérifier ensuite.</p>
                   <button type="button" onClick={() => void byAi(files)} className={secondaryButton}>Essayer avec l’IA</button>

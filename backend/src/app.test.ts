@@ -40,6 +40,17 @@ describe('auth', () => {
     expect(me.body.data).toBeNull();
   });
 
+  // Guests keep their pieces in their browser: they write nothing here and
+  // use no AI, but may search covers and lyrics, a few a minute.
+  it('lets guests search covers and lyrics only', async () => {
+    await request(app).post('/api/pieces').send({}).expect(401);
+    await request(app).post('/api/ai/coach').send({}).expect(401);
+    expect((await request(app).get('/api/pieces/cover?title=Chanson').expect(200)).body.data.cover).toBe('https://img.test/-/Chanson');
+    expect((await request(app).get('/api/pieces/lyrics?title=Chanson').expect(200)).body.data[0].title).toBe('Chanson');
+    for (let i = 0; i < 18; i++) await request(app).get('/api/pieces/lyrics?title=Chanson').expect(200);
+    await request(app).get('/api/pieces/lyrics?title=Chanson').expect(429);
+  });
+
   it('changes the password and keeps the session', async () => {
     await addUser('alice', 'generated-pw');
     const agent = await login('alice', 'generated-pw');
@@ -303,7 +314,7 @@ describe('auth', () => {
     await other.delete(`/api/pieces/${stolen}`).expect(200);
     await me.patch(`/api/pieces/${id}`).send({ cover: null }).expect(200);
     await me.patch(`/api/pieces/${id}`).send({ title: 'Do majeur' }).expect(200);
-    await request(app).get('/api/pieces/cover?title=x').expect(401);
+    await request(app).post('/api/pieces').send({ piece }).expect(401);
     await other.patch(`/api/pieces/${id}`).send({ artist: 'x' }).expect(404);
 
     // Folders, in order of priority, and difficulty tags.

@@ -1,10 +1,10 @@
 # piano-estv
 
-Le piano, seul : on se connecte et on arrive sur le clavier. Jeu libre (clavier à l'écran, clavier d'ordinateur, MIDI, micro) et ses morceaux en notes qui tombent, en chiffres, en boucle, avec paroles. Spécification : [`docs/PROJECT.md`](docs/PROJECT.md).
+Le piano, seul : on arrive sur le clavier, avec ou sans compte. Jeu libre (clavier à l'écran, clavier d'ordinateur, MIDI, micro) et ses morceaux en notes qui tombent, en chiffres, en boucle, avec paroles. Spécification : [`docs/PROJECT.md`](docs/PROJECT.md).
 
 Sorti de learn-estv : comptes et morceaux s'y copient avec un script, voir [`docs/MIGRATION.md`](docs/MIGRATION.md).
 
-Pas d'invités : sans session, la page de connexion. Les comptes sont créés par l'admin.
+Sans compte, on joue en invité : ses morceaux restent dans le navigateur (IndexedDB), rien n'est écrit en base. Les comptes, créés par l'admin seulement (pas d'inscription), gardent leurs morceaux sur le serveur et ont l'IA. À la connexion, les morceaux faits en invité sur l'appareil peuvent être copiés dans le compte.
 
 ## Stack
 

@@ -9,6 +9,7 @@ import { useNoteInput } from '../input/hooks';
 import { PianoKeyboard, type KeyLabels, type KeyMark, type Sticker } from '../PianoKeyboard';
 import { stage } from '../stage/settings';
 import { KeyLight } from '../stage/StageFields';
+import { useAuth } from '../../app/auth';
 import { piecesApi } from './api';
 import { layoutOf, levelNames, levelNotes, levelOf, playedSpan } from './derive';
 import { FallingNotes } from './FallingNotes';
@@ -122,6 +123,8 @@ export function PlayAlong({ piece, labels, nav, autoPlay, fullscreen, onEdit, on
   const [partShown, setPartShown] = useState(false);
   const filmed = useRef<{ mode: PlayMode; loop: [number, number] | null } | null>(null);
   const [coach, setCoach] = useState<{ context: string; part: string; take: boolean; ask: boolean } | null>(null);
+  // The coach is the server's AI: accounts only.
+  const { user } = useAuth();
   const openCoach = (ask: boolean) => {
     player.pause();
     setOptions(false);
@@ -511,7 +514,7 @@ export function PlayAlong({ piece, labels, nav, autoPlay, fullscreen, onEdit, on
           voice={voice && { on: voice.on, volume: voice.volume }}
           onVoice={tweakVoice}
           onMidi={() => downloadMidi(piece)}
-          onCoach={() => openCoach(false)}
+          onCoach={user ? () => openCoach(false) : undefined}
           onVideo={() => {
             setOptions(false);
             player.pause();
@@ -597,7 +600,7 @@ export function PlayAlong({ piece, labels, nav, autoPlay, fullscreen, onEdit, on
           onClose={() => setVideo(false)}
         />
       )}
-      {takes.done && <TakeCard done={takes.done} onClose={takes.dismiss} onCoach={() => openCoach(true)} />}
+      {takes.done && <TakeCard done={takes.done} onClose={takes.dismiss} onCoach={user ? () => openCoach(true) : undefined} />}
       {coach && (
         <CoachModal
           context={coach.context}
