@@ -1,11 +1,11 @@
-import type { NextFunction, Request, Response } from 'express';
-import { config } from '../config.js';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { DB } from '../db/index.js';
 import { toPublicUser, USER_FIELDS_SQL, type PublicUser } from '../users.js';
-import { randomToken, sha256 } from './crypto.js';
+import { sso } from './sso.js';
 
-export const SESSION_COOKIE = 'piano_session';
-const SESSION_MS = 60 * 24 * 60 * 60 * 1000;
+// Accounts come from the estv single sign-on (auth-estv): this app keeps a
+// local row per account (pieces, avatar), found by username and created on
+// the first visit. The old local sessions table is left unused.
 
 export type SessionUser = PublicUser;
 
@@ -18,46 +18,34 @@ declare global {
   }
 }
 
-function cookieOptions(maxAge?: number) {
-  return { httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, path: '/', maxAge };
-}
+// No usable password: sign-in only goes through auth-estv.
+const NO_PASSWORD = '!sso';
 
-export function createSession(db: DB, res: Response, userId: number) {
-  const token = randomToken();
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, Date.now() + SESSION_MS);
-  res.cookie(SESSION_COOKIE, token, cookieOptions(SESSION_MS));
-}
+// Populates req.user when the visitor is signed in and may open piano. Never
+// rejects: guests use the app too, the routes that need an account say so
+// (requireUser). `check` is replaced in tests.
+export function loadSession(db: DB, check: RequestHandler = sso('piano')) {
+  const find = db.prepare(`SELECT ${USER_FIELDS_SQL}, u.disabled FROM users u WHERE lower(u.username) = lower(?)`);
+  const create = db.prepare('INSERT INTO users (username, display_name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)');
+  const setAdmin = db.prepare('UPDATE users SET is_admin = ? WHERE id = ?');
 
-export function destroySession(db: DB, req: Request, res: Response) {
-  const token = req.cookies?.[SESSION_COOKIE];
-  if (typeof token === 'string') db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
-  res.clearCookie(SESSION_COOKIE, cookieOptions());
-}
-
-export function destroyUserSessions(db: DB, userId: number, exceptReq?: Request) {
-  const keep = exceptReq?.cookies?.[SESSION_COOKIE];
-  if (typeof keep === 'string') {
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(userId, sha256(keep));
-  } else {
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-  }
-}
-
-// Populates req.user when a valid session cookie is present. Never rejects:
-// the routes that need an account say so (requireUser).
-export function loadSession(db: DB) {
-  const find = db.prepare(`
-    SELECT ${USER_FIELDS_SQL}
-    FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0
-  `);
-  return (req: Request, _res: Response, next: NextFunction) => {
-    const token = req.cookies?.[SESSION_COOKIE];
-    if (typeof token === 'string' && token) {
-      const row = find.get(sha256(token), Date.now()) as Record<string, unknown> | undefined;
-      if (row) req.user = toPublicUser(row);
-    }
-    next();
+  return (req: Request, res: Response, next: NextFunction) => {
+    void check(req, res, () => {
+      const account = req.sso?.user;
+      if (account) {
+        let row = find.get(account.username) as Record<string, unknown> | undefined;
+        if (!row) {
+          create.run(account.username, account.display_name, NO_PASSWORD, account.is_admin ? 1 : 0, Date.now());
+          row = find.get(account.username) as Record<string, unknown>;
+        } else if (!!row.is_admin !== account.is_admin) {
+          // Admin rights follow auth-estv.
+          setAdmin.run(account.is_admin ? 1 : 0, row.id);
+          row.is_admin = account.is_admin ? 1 : 0;
+        }
+        if (!row.disabled) req.user = toPublicUser(row);
+      }
+      next();
+    });
   };
 }
 
@@ -73,6 +61,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   });
 }
 
+// Sessions of before the single sign-on: nothing uses them any more.
 export function purgeExpiredSessions(db: DB) {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
 }

@@ -1,3 +1,4 @@
+# Same file in every estv project: edit it in vps-manager-estv/templates.
 name: CI/CD
 
 on:
@@ -10,23 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  # The project's own checks (deploy/test.sh, if any), then the Docker images
+  # exactly as the VPS builds them.
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
 
-  # On the VPS: builds, saves the database, rehearses its update on a copy,
-  # switches, checks, and goes back if anything fails (deploy/deploy.sh).
-  # Off until docs/DEPLOY.md is done: it sets DEPLOY_ENABLED.
+      - name: Tests
+        if: hashFiles('deploy/test.sh') != ''
+        run: deploy/test.sh
+
+      - name: Build the images
+        if: hashFiles('docker-compose.yml') != ''
+        run: |
+          # The example values, for variables compose requires.
+          [ ! -f .env.example ] || cp .env.example .env
+          docker network create caddy_net
+          docker compose -f docker-compose.yml build
+
+  # On the VPS: builds, saves the data, switches, checks /health, and goes
+  # back if anything fails (deploy/deploy.sh).
+  # Off until deploy/setup.sh has run: it sets DEPLOY_ENABLED.
   deploy:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'

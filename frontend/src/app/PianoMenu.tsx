@@ -39,7 +39,7 @@ export function PianoMenu() {
                   Comptes
                 </Link>
               )}
-              <button type="button" onClick={() => void logout()} className={item}><LogoutIcon className="h-4 w-4 text-neutral-400" />Déconnexion</button>
+              <button type="button" onClick={logout} className={item}><LogoutIcon className="h-4 w-4 text-neutral-400" />Déconnexion</button>
             </div>
           </div>
         )}

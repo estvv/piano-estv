@@ -1,6 +1,6 @@
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { loadSession } from './auth/session.js';
@@ -16,7 +16,8 @@ import { userRoutes } from './routes/users.js';
 import { catalogCover, type CoverFinder } from './covers.js';
 import { catalogLyrics, type LyricsFinder } from './lyrics.js';
 
-export function createApp(db: DB, { findCover = catalogCover, findLyrics = catalogLyrics, readImages = readWithAi, coach = askCoach }: { findCover?: CoverFinder; findLyrics?: LyricsFinder; readImages?: ImageReader; coach?: Coach } = {}) {
+// `sso` (who is signed in, auth-estv) is replaced in tests.
+export function createApp(db: DB, { findCover = catalogCover, findLyrics = catalogLyrics, readImages = readWithAi, coach = askCoach, sso }: { findCover?: CoverFinder; findLyrics?: LyricsFinder; readImages?: ImageReader; coach?: Coach; sso?: RequestHandler } = {}) {
   const app = express();
   // Caddy -> nginx -> here: two proxies in front.
   app.set('trust proxy', 2);
@@ -40,7 +41,7 @@ export function createApp(db: DB, { findCover = catalogCover, findLyrics = catal
     legacyHeaders: false,
     message: { success: false, error: 'Trop de requêtes' },
   }));
-  app.use('/api', loadSession(db));
+  app.use('/api', loadSession(db, sso));
   app.use('/api/auth', authRoutes(db));
   app.use('/api/admin', adminRoutes(db));
   app.use('/api/users', userRoutes(db));

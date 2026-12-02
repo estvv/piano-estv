@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError } from '../lib/api';
+import { ApiError } from '../lib/api';
 import { setGuest } from '../lib/guest';
+import { DEFAULT_LOGIN, goToLogin, logoutUrl } from '../lib/sso';
 
 export interface User {
   id: number;
@@ -13,9 +14,12 @@ export interface User {
 interface AuthState {
   user: User | null;
   loading: boolean;
+  // Signed in on estv, but this account may not open piano.
+  denied: boolean;
   refresh(): Promise<void>;
-  login(username: string, password: string): Promise<void>;
-  logout(): Promise<void>;
+  // Sign-in and sign-out happen on auth-estv (single sign-on): both leave the page.
+  login(from?: string): void;
+  logout(): void;
 }
 
 const RETRIES = 10;
@@ -26,14 +30,20 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
+  const [loginUrl, setLoginUrl] = useState(DEFAULT_LOGIN);
 
   const refresh = useCallback(async () => {
     // The server restarting, or no network, is no logging out: asked again, for a while.
     for (let attempt = 0; ; attempt++) {
       try {
-        const me = await api<User | null>('/auth/me');
+        const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+        if (!res.ok) throw new ApiError(`Erreur ${res.status}`, res.status);
+        const { data: me, denied: refused, login } = (await res.json()) as { data: User | null; denied?: boolean; login?: string };
         setGuest(!me);
         setUser(me);
+        setDenied(!!refused);
+        if (login) setLoginUrl(login);
         break;
       } catch (e) {
         const down = !(e instanceof ApiError) || e.status >= 500;
@@ -50,18 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => void refresh(), [refresh]);
 
-  const login = useCallback(async (username: string, password: string) => {
-    await api('/auth/login', { method: 'POST', json: { username, password } });
-    await refresh();
-  }, [refresh]);
+  const login = useCallback((from = '/') => {
+    goToLogin({ login: loginUrl, denied, next: new URL(from, window.location.origin).href });
+  }, [loginUrl, denied]);
 
-  const logout = useCallback(async () => {
-    await api('/auth/logout', { method: 'POST' });
-    setGuest(true);
-    setUser(null);
+  const logout = useCallback(() => {
+    window.location.assign(logoutUrl());
   }, []);
 
-  return <AuthContext.Provider value={{ user, loading, refresh, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, denied, refresh, login, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

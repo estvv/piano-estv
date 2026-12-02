@@ -84,10 +84,16 @@ describe('importLearn', () => {
       { id: 13, folder_id: null, numbering: null, whole: null },
     ]);
 
-    // Same password, same piece behind the same link.
-    const app = createApp(db, { findCover: async () => null });
+    // Same account (signed in through auth-estv), same piece behind the same link.
+    const isAdmin = !!(db.prepare("SELECT is_admin FROM users WHERE username = 'estv'").get() as { is_admin: number }).is_admin;
+    const app = createApp(db, {
+      findCover: async () => null,
+      sso: (req, _res, next) => {
+        req.sso = { status: 200, user: { id: 1, username: 'estv', display_name: 'estv', is_admin: isAdmin, must_change_password: false } };
+        next();
+      },
+    });
     const agent = request.agent(app);
-    await agent.post('/api/auth/login').send({ username: 'estv', password: 'password123' }).expect(200);
     const piece = (await agent.get('/api/pieces/12').expect(200)).body.data;
     expect(piece).toMatchObject({ title: 'Nocturne', folder_id: 5, numbering: 'hand', whole: true, lyrics: [{ time: 0, text: 'la' }] });
     expect((await agent.get('/api/pieces/practice').expect(200)).body.data.pieces[0]).toMatchObject({ id: 12, seconds: 300, best: 80 });

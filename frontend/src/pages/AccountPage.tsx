@@ -6,6 +6,7 @@ import { Field, inputClass } from '../components/Field';
 import { ChevronDownIcon, LockIcon } from '../components/icons';
 import { ErrorText, Page, panel, primaryButton } from '../components/ui';
 import { api } from '../lib/api';
+import { ACCOUNT_URL } from '../lib/sso';
 
 export function AccountPage() {
   const { user } = useAuth();
@@ -19,20 +20,15 @@ export function AccountPage() {
 
       <DisplayNameSection />
 
-      {/* Rarely needed: folded away. */}
-      <details className={`${panel} group mt-6`}>
-        <summary className="flex cursor-pointer list-none select-none items-center gap-3 px-5 py-4">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600"><LockIcon className="h-4 w-4" /></span>
-          <span className="flex-1">
-            <span className="block font-semibold text-neutral-900">Mot de passe</span>
-            <span className="block text-xs text-neutral-500">Changer le mot de passe de connexion</span>
-          </span>
-          <ChevronDownIcon className="h-5 w-5 text-neutral-400 transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="max-w-md px-5 pb-5 pt-1">
-          <PasswordForm />
-        </div>
-      </details>
+      {/* Password and devices: the estv account, shared by every app. */}
+      <a href={ACCOUNT_URL} className={`${panel} mt-6 flex items-center gap-3 px-5 py-4 transition-colors hover:bg-neutral-50`}>
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600"><LockIcon className="h-4 w-4" /></span>
+        <span className="flex-1">
+          <span className="block font-semibold text-neutral-900">Mot de passe et appareils</span>
+          <span className="block text-xs text-neutral-500">Ton compte estv, le même pour toutes les apps : sur auth.estv.fr</span>
+        </span>
+        <ChevronDownIcon className="h-5 w-5 -rotate-90 text-neutral-400" />
+      </a>
     </Page>
   );
 }
@@ -75,54 +71,6 @@ function DisplayNameSection() {
         </div>
       </form>
     </section>
-  );
-}
-
-function PasswordForm() {
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setDone(false);
-    if (next.length < 8) return setError('Le nouveau mot de passe doit faire au moins 8 caractères.');
-    if (next !== confirm) return setError('Les deux mots de passe ne correspondent pas.');
-    setSaving(true);
-    try {
-      await api('/auth/password', { method: 'POST', json: { current, next } });
-      setCurrent('');
-      setNext('');
-      setConfirm('');
-      setDone(true);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Mot de passe actuel">
-        <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
-      </Field>
-      <Field label="Nouveau mot de passe" hint="8 caractères minimum">
-        <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
-      </Field>
-      <Field label="Confirmation">
-        <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
-      </Field>
-      <ErrorText>{error}</ErrorText>
-      <button type="submit" disabled={saving || !current || !next} className={primaryButton}>
-        {saving ? 'Enregistrement…' : 'Changer le mot de passe'}
-      </button>
-      {done && <p className="text-sm text-emerald-700">Mot de passe changé. Tes autres sessions ont été déconnectées.</p>}
-    </form>
   );
 }
 

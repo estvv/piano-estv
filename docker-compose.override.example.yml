@@ -34,6 +34,8 @@ services:
       <<: *dev-env
       PORT: "8080"
       COOKIE_SECURE: "0"
+      # No auth-estv in dev: signed in as this admin (single sign-on skipped).
+      AUTH_DEV_USER: ${AUTH_DEV_USER:-estv}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_VISION_MODEL: ${MISTRAL_VISION_MODEL:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

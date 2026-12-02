@@ -191,11 +191,14 @@ finish() {
   printf '\n'
 }
 
+
 # ──────────────────────────────────────────────────────────────────────────
 # STAGES: author this section. One stage() per step the human takes.
-# Replace the example below. Set TOTAL_STAGES to match the stages you write.
 # Keep every stage inside run_wizard and the last line as is: bash then parses
 # the whole file before the first prompt, so an edit mid-run can't break it.
+#
+# Same file in every estv project: edit it in vps-manager-estv/templates.
+# What is specific to this project comes from deploy/project.sh.
 # ──────────────────────────────────────────────────────────────────────────
 
 run_wizard() {
@@ -203,10 +206,13 @@ run_wizard() {
 TOTAL_STAGES=6
 ENV_FILE=/dev/null   # nothing here belongs in the app's .env
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=/dev/null
+source deploy/project.sh
+KEY_COMMENT="$NAME-deploy"
 KEY_DIR=$(mktemp -d)
 trap 'rm -rf "$KEY_DIR"' EXIT
 
-banner "piano-estv : déploiement automatique"
+banner "$NAME : déploiement automatique"
 
 # ──────────────────────────────────────────────────────────────────────────
 stage "Vérifier cet ordinateur"
@@ -220,7 +226,7 @@ git fetch --quiet origin main
 if ! git cat-file -e origin/main:deploy/deploy.sh 2>/dev/null || ! git cat-file -e origin/main:.github/workflows/deploy.yml 2>/dev/null; then
   warn "La CI/CD n'est pas encore sur GitHub (branche main)."
   step "Commite et pousse tout, puis relance cet assistant."
-  note "Tant que tu n'as pas fini, la CI lance les tests mais ne déploie rien."
+  note "Tant que tu n'as pas fini, la CI construit et teste mais ne déploie rien."
   exit 1
 fi
 pause "Tout est là. Entrée pour continuer"
@@ -228,19 +234,26 @@ pause "Tout est là. Entrée pour continuer"
 # ──────────────────────────────────────────────────────────────────────────
 stage "Trouver le projet sur le VPS"
 say "Il faut l'adresse du VPS et l'utilisateur qui fait tes « docker compose » aujourd'hui."
-note "Exemple : si tu te connectes avec « ssh deploy@1.2.3.4 », l'adresse est 1.2.3.4 et l'utilisateur deploy."
+note "Exemple : si tu te connectes avec « ssh root@1.2.3.4 », l'adresse est 1.2.3.4 et l'utilisateur root."
+note "Les valeurs déjà données pour un autre projet sont dans ~/.config/estv-deploy (Entrée pour les garder)."
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/estv-deploy"
+ENV_FILE="$CONF"
 ask VPS_IP "Adresse du VPS :"
 ask VPS_USER "Utilisateur SSH :"
 ask VPS_PORT "Port SSH (Entrée = 22) :"
 VPS_PORT="${VPS_PORT:-22}"
+mkdir -p "$(dirname "$CONF")"
+write_env VPS_IP "$VPS_IP"; write_env VPS_USER "$VPS_USER"; write_env VPS_PORT "$VPS_PORT"
+ENV_FILE=/dev/null
 on_vps() { ssh -p "$VPS_PORT" -o ConnectTimeout=15 "$VPS_USER@$VPS_IP" "$@"; }
 say "Connexion avec ta clé habituelle…"
 on_vps true || { warn "Connexion impossible : vérifie que « ssh -p $VPS_PORT $VPS_USER@$VPS_IP » marche, puis relance."; exit 1; }
 on_vps 'docker compose version >/dev/null && command -v git >/dev/null && command -v flock >/dev/null' \
   || { warn "Cet utilisateur ne peut pas lancer docker compose (ou git / flock manque)."; exit 1; }
-DIR=$(on_vps "docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' piano-backend-estv" 2>/dev/null || true)
+DIR=$(on_vps "c=\$(docker ps -aq --filter label=com.docker.compose.project=$NAME | head -n1); [ -n \"\$c\" ] && docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' \"\$c\"" 2>/dev/null || true)
 if [[ -z "$DIR" ]]; then
-  warn "Conteneur piano-backend-estv introuvable."
+  warn "Aucun conteneur du projet $NAME sur le VPS."
+  note "S'il n'y est pas encore : « git clone » le dépôt dans ~/projects/$NAME sur le VPS, crée son .env, puis donne le chemin."
   ask DIR "Dossier du projet sur le VPS (chemin complet) :"
 fi
 [[ "$DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || { warn "Chemin inattendu : $DIR"; exit 1; }
@@ -269,15 +282,15 @@ pause "Fait. Entrée pour continuer"
 stage "Créer la clé de déploiement"
 say "Une clé SSH neuve, qui ne sait faire qu'UNE chose sur le VPS : déployer un"
 say "commit de main. Même volée, elle ne donne ni terminal, ni fichiers."
-ssh-keygen -q -t ed25519 -N '' -C piano-estv-deploy -f "$KEY_DIR/key"
+ssh-keygen -q -t ed25519 -N '' -C "$KEY_COMMENT" -f "$KEY_DIR/key"
 LINE="command=\"$DIR/deploy/deploy.sh\",restrict $(cat "$KEY_DIR/key.pub")"
-note "Ligne ajoutée à ~/.ssh/authorized_keys de $VPS_USER (remplace une ancienne clé piano-estv-deploy) :"
+note "Ligne ajoutée à ~/.ssh/authorized_keys de $VPS_USER (remplace une ancienne clé $KEY_COMMENT) :"
 note "$LINE"
 confirm "L'ajouter ?" || exit 1
-printf '%s\n' "$LINE" | on_vps 'umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys
-  new=$(cat); rest=$(grep -v " piano-estv-deploy$" ~/.ssh/authorized_keys || true)
-  { [ -z "$rest" ] || printf "%s\n" "$rest"; printf "%s\n" "$new"; } > ~/.ssh/authorized_keys.new
-  cat ~/.ssh/authorized_keys.new > ~/.ssh/authorized_keys; rm ~/.ssh/authorized_keys.new'
+printf '%s\n' "$LINE" | on_vps "umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys
+  new=\$(cat); rest=\$(grep -v ' $KEY_COMMENT\$' ~/.ssh/authorized_keys || true)
+  { [ -z \"\$rest\" ] || printf '%s\n' \"\$rest\"; printf '%s\n' \"\$new\"; } > ~/.ssh/authorized_keys.new
+  cat ~/.ssh/authorized_keys.new > ~/.ssh/authorized_keys; rm ~/.ssh/authorized_keys.new"
 HOST_SPEC="$VPS_IP"; [[ "$VPS_PORT" == 22 ]] || HOST_SPEC="[$VPS_IP]:$VPS_PORT"
 KNOWN_HOSTS=$(ssh-keygen -F "$HOST_SPEC" | grep -v '^#' || true)
 [[ -n "$KNOWN_HOSTS" ]] || { warn "Empreinte du VPS absente de ~/.ssh/known_hosts."; exit 1; }
@@ -291,13 +304,16 @@ pause "Refusée, comme prévu : la clé marche. Entrée pour continuer"
 # ──────────────────────────────────────────────────────────────────────────
 stage "Enregistrer les secrets GitHub"
 say "Dans $REPO_NAME → Settings → Secrets and variables → Actions."
+note "Ils remplacent les anciens (dont l'ancienne clé root) : la nouvelle clé ne peut que déployer."
 set_secret VPS_IP "$VPS_IP"
 set_secret VPS_SSH_KEY "$(cat "$KEY_DIR/key")"
 set_secret VPS_KNOWN_HOSTS "$KNOWN_HOSTS"
 set_var VPS_USER "$VPS_USER"
 set_var VPS_PORT "$VPS_PORT"
-ask SITE_URL "Adresse publique du site (Entrée = https://piano.estv.fr) :"
-set_var SITE_URL "${SITE_URL:-https://piano.estv.fr}"
+if [[ -n "${SITE_URL:-}" ]]; then
+  ask SITE "Adresse publique du site (Entrée = $SITE_URL) :"
+  set_var SITE_URL "${SITE:-$SITE_URL}"
+fi
 if (( ${#SKIPPED[@]} )); then
   warn "Un secret n'a pas pu être enregistré : relance l'assistant quand gh marche (gh auth refresh -s repo)."
   exit 1

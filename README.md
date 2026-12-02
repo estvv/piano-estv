@@ -20,7 +20,7 @@ cp .env.example .env          # reprendre les clés IA du .env de learn-estv
 docker compose up -d --build
 ```
 
-Puis ajouter le bloc de `Caddyfile.snippet` dans le Caddyfile, recharger Caddy, et ajouter l'app dans `home-estv`. Comptes : copiés depuis learn-estv (`deploy/import-from-learn.sh`), ou un admin neuf avec `docker compose exec backend npm run create-admin -- <identifiant>`.
+Puis ajouter le bloc de `Caddyfile.snippet` dans le Caddyfile, recharger Caddy, et ajouter l'app dans `home-estv`. Comptes : la connexion unique estv ([auth-estv](https://github.com/estvv/auth-estv)), sur https://auth.estv.fr. Un compte estv qui a accès à piano a son compte piano créé à sa première visite ; sans compte, on joue en invité.
 
 ## Déploiement automatique
 
@@ -34,8 +34,9 @@ Sur l'hôte (Node ≥ 22) :
 npm install
 npm run dev -w backend    # API sur :3015, base dans data/piano.db
 npm run dev -w frontend   # http://localhost:5173
-npm run create-admin -w backend -- estv
 ```
+
+En dev, `AUTH_DEV_USER=estv` (dans `.env`) connecte d'office ce compte admin, sans auth-estv.
 
 Ou avec Docker : `cp docker-compose.override.example.yml docker-compose.override.yml && docker compose up` → http://127.0.0.1:8096.
 

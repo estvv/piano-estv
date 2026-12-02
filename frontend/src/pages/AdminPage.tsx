@@ -7,6 +7,7 @@ import { PencilIcon, PlusIcon } from '../components/icons';
 import { ConfirmModal, Modal } from '../components/Modal';
 import { Badge, ErrorText, ghostButton, LoadingState, Page, PageHeader, panel, primaryButton, secondaryButton } from '../components/ui';
 import { api } from '../lib/api';
+import { ADMIN_URL } from '../lib/sso';
 
 interface AdminUser {
   id: number;
@@ -19,15 +20,13 @@ interface AdminUser {
   last_activity: number | null;
 }
 
-type Patch = Partial<Pick<AdminUser, 'username' | 'display_name' | 'disabled' | 'is_admin'>>;
+type Patch = Partial<Pick<AdminUser, 'display_name' | 'disabled'>>;
 
 export function AdminPage() {
   const { user: me, refresh } = useAuth();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
-  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [removing, setRemoving] = useState<AdminUser | null>(null);
-  const [secret, setSecret] = useState<{ username: string; password: string } | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(() => api<AdminUser[]>('/admin/users').then(setUsers, (e: Error) => setError(e.message)), []);
@@ -45,17 +44,13 @@ export function AdminPage() {
     }
   };
   const patch = (u: AdminUser, body: Patch) => act(() => api(`/admin/users/${u.id}`, { method: 'PATCH', json: body }));
-  const reset = (u: AdminUser) => act(async () => {
-    const { password } = await api<{ password: string }>(`/admin/users/${u.id}/reset`, { method: 'POST' });
-    setSecret({ username: u.username, password });
-  });
 
   return (
     <Page width="lg">
       <PageHeader
         title="Comptes"
-        subtitle="Chaque compte a ses morceaux, que personne d’autre ne voit."
-        actions={<button type="button" onClick={() => setCreating(true)} className={primaryButton}><PlusIcon className="h-4 w-4" />Créer un compte</button>}
+        subtitle="Chaque compte a ses morceaux, que personne d’autre ne voit. Créer un compte, son mot de passe, ses droits d’admin : sur auth.estv.fr."
+        actions={<a href={ADMIN_URL} className={primaryButton}><PlusIcon className="h-4 w-4" />Gérer les comptes estv</a>}
       />
 
       {!users ? <LoadingState /> : (
@@ -93,10 +88,6 @@ export function AdminPage() {
                       </button>
                       {u.id !== me.id && (
                         <>
-                          <button type="button" onClick={() => void reset(u)} className={ghostButton}>Réinitialiser</button>
-                          <button type="button" onClick={() => void patch(u, { is_admin: !u.is_admin })} className={ghostButton}>
-                            {u.is_admin ? 'Retirer admin' : 'Rendre admin'}
-                          </button>
                           <button type="button" onClick={() => void patch(u, { disabled: !u.disabled })} className={ghostButton}>
                             {u.disabled ? 'Réactiver' : 'Désactiver'}
                           </button>
@@ -126,16 +117,6 @@ export function AdminPage() {
           }}
         />
       )}
-      {creating && (
-        <CreateUserModal
-          onClose={() => setCreating(false)}
-          onCreated={(username, password) => {
-            setCreating(false);
-            setSecret({ username, password });
-            void load();
-          }}
-        />
-      )}
       {removing && (
         <ConfirmModal
           title={`Supprimer ${removing.display_name} ?`}
@@ -146,44 +127,23 @@ export function AdminPage() {
           onClose={() => setRemoving(null)}
         />
       )}
-      {secret && (
-        <Modal title="Identifiants du compte" onClose={() => setSecret(null)}>
-          <p className="mb-4 text-sm text-neutral-600">
-            Transmets ces identifiants à la personne, en privé. Le mot de passe ne sera plus affiché ; elle pourra le changer dans « Mon compte ».
-          </p>
-          <div className="select-all space-y-1 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm">
-            <div>Identifiant : <span className="font-semibold">{secret.username}</span></div>
-            <div>Mot de passe : <span className="font-mono font-semibold">{secret.password}</span></div>
-          </div>
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={() => void navigator.clipboard.writeText(`${window.location.origin}\nIdentifiant : ${secret.username}\nMot de passe : ${secret.password}`)}
-              className={secondaryButton}
-            >
-              Copier
-            </button>
-          </div>
-        </Modal>
-      )}
     </Page>
   );
 }
 
-// Login name and display name of any account, the admin's own included.
+// Display name of any account, the admin's own included. The login name is
+// the estv account's (auth.estv.fr).
 function EditUserModal({ user, onClose, onSave }: { user: AdminUser; onClose: () => void; onSave: (body: Patch) => Promise<void> }) {
-  const [username, setUsername] = useState(user.username);
   const [displayName, setDisplayName] = useState(user.display_name);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const changedLogin = username.trim().toLowerCase() !== user.username.toLowerCase();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      await onSave({ username: username.trim(), display_name: displayName.trim() });
+      await onSave({ display_name: displayName.trim() });
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -193,69 +153,15 @@ function EditUserModal({ user, onClose, onSave }: { user: AdminUser; onClose: ()
   return (
     <Modal title={`Modifier ${user.display_name}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Identifiant de connexion" hint="Lettres, chiffres, _ . -">
-          <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} autoFocus />
+        <Field label="Nom affiché" hint={`Affiché dans le menu. Identifiant estv : ${user.username}`}>
+          <input value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} autoFocus />
         </Field>
-        <Field label="Nom affiché" hint="Affiché dans le menu.">
-          <input value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
-        </Field>
-        {changedLogin && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-            La personne devra se connecter avec « {username.trim()} ». Son mot de passe ne change pas.
-          </p>
-        )}
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButton}>Annuler</button>
-          <button type="submit" disabled={saving || username.trim().length < 2 || !displayName.trim()} className={primaryButton}>
+          <button type="submit" disabled={saving || !displayName.trim()} className={primaryButton}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (username: string, password: string) => void }) {
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    try {
-      const res = await api<{ username: string; password: string }>('/admin/users', {
-        method: 'POST',
-        json: { username: username.trim(), display_name: displayName.trim() || undefined, is_admin: isAdmin },
-      });
-      onCreated(res.username, res.password);
-    } catch (err) {
-      setError((err as Error).message);
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal title="Créer un compte" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Identifiant" hint="Lettres, chiffres, _ . -">
-          <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} autoFocus />
-        </Field>
-        <Field label="Nom affiché">
-          <input value={displayName} maxLength={40} onChange={(e) => setDisplayName(e.target.value)} placeholder={username} className={inputClass} />
-        </Field>
-        <label className="flex items-center gap-2 text-sm text-neutral-700">
-          <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} className="accent-neutral-900" />
-          Administrateur
-        </label>
-        <ErrorText>{error}</ErrorText>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={secondaryButton}>Annuler</button>
-          <button type="submit" disabled={saving || username.trim().length < 2} className={primaryButton}>Créer</button>
         </div>
       </form>
     </Modal>
